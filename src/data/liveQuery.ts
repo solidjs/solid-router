@@ -57,6 +57,8 @@ type Channel = {
   retain: boolean;
   /** the hydrated value the first connection resumes from (see LIVE_RESUME_FROM) */
   resume?: any;
+  /** releases a pump parked for demand (request-scoped channels only) */
+  pull?: () => void;
 };
 
 const channelMap = new Map<string, Channel>();
@@ -130,6 +132,14 @@ async function connect(ch: Channel) {
         } catch {}
       };
       while (true) {
+        // Request-scoped channels pull on demand, not ahead: the producer
+        // rests at its yield between values, where the closing return()
+        // reaches it. A read-ahead next() would park the producer in its
+        // wait for a change, and return() queues behind that call for good.
+        if (ch.retain && !ch.waiters.size) {
+          await new Promise<void>(resolve => (ch.pull = resolve));
+          if (gen !== ch.gen || ch.done) return;
+        }
         const r = await it.next();
         if (gen !== ch.gen || ch.done) return;
         if (r.done) break;
@@ -258,7 +268,10 @@ function subscriberIterable(open: (resume?: any) => Channel) {
             release();
             return { done: true, value: undefined };
           }
-          await new Promise<void>(resolve => ch.waiters.add(resolve));
+          await new Promise<void>(resolve => {
+            ch.waiters.add(resolve);
+            ch.pull?.();
+          });
         }
       };
       return {
