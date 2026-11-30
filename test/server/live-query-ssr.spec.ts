@@ -70,6 +70,43 @@ describe("liveQuery on the server", () => {
     });
   });
 
+  test("request scope: the producer closes with its last consumer", async () => {
+    const { provideRequestEvent } = await import("@solidjs/web/storage");
+    let open = 0;
+    const lq = liveQuery(async function* () {
+      open++;
+      try {
+        yield "current";
+        await new Promise(() => {}); // waits for a change that never comes
+      } finally {
+        open--;
+      }
+    }, "ssr-finalize");
+    const event = { request: new Request("http://localhost/"), locals: {} } as any;
+    await provideRequestEvent(event, async () => {
+      const it = (lq() as any)[Symbol.asyncIterator]();
+      expect((await it.next()).value).toBe("current");
+      expect(open).toBe(1);
+      await it.return();
+      await new Promise(r => setTimeout(r, 0)); // deferred teardown
+      expect(open).toBe(0);
+    });
+  });
+
+  test("request scope: a consumer that keeps pulling receives each value, then the end", async () => {
+    const { provideRequestEvent } = await import("@solidjs/web/storage");
+    const lq = liveQuery(async function* () {
+      yield "first";
+      yield "second";
+    }, "ssr-demand");
+    const event = { request: new Request("http://localhost/"), locals: {} } as any;
+    await provideRequestEvent(event, async () => {
+      const seen: string[] = [];
+      for await (const v of lq() as any) seen.push(v);
+      expect(seen).toEqual(["first", "second"]);
+    });
+  });
+
   test("separate requests do not share channels", async () => {
     const { provideRequestEvent } = await import("@solidjs/web/storage");
     let invocations = 0;
