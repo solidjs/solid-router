@@ -1,7 +1,7 @@
 import { hasServerLinkState, isServer, registerElementClaim, setLinkClaim } from "@solidjs/web";
 import { createRenderEffect, getOwner, isHydrating, onCleanup, untrack } from "solid-js";
 import type { LinksPlugin, RouterContext } from "./types.js";
-import { isUnderBase, linkMatcher, plainHref } from "./utils.js";
+import { comparablePath, isUnderBase, linkMatcher, serverPlainHref } from "./utils.js";
 
 /**
  * Claimed forms are handed to this slot instead of the claims importing the
@@ -122,8 +122,13 @@ export function setupLinkClaims(
     }
   }
 
+  const misses = locationMisses(router);
+  // `apply` is a no-op for a link that can't be active and carries no state to clear
   const refresh = (a: HTMLAnchorElement | SVGAElement, rec: { owned: boolean }) =>
-    untrack(() => apply(a, rec, linkState(a)));
+    untrack(() => {
+      if (plugin || rec.owned || a.hasAttribute("data-active") || !misses(a.getAttribute("href")))
+        apply(a, rec, linkState(a));
+    });
 
   // The one subscription for every anchor: compute tracks the sources
   // linkState derives from (with the plugin, its pending read — the
@@ -199,7 +204,7 @@ function managedLinkUrl(
   if (a.rel && a.rel.split(/\s+/).includes("external")) return;
   // server pages resolve root-relative hrefs against `origin`, so plain ones skip `URL`
   let url: { pathname: string; search: string; comparable?: string } | undefined = isServer
-    ? plainHref(a.href)
+    ? serverPlainHref!(a.href)
     : undefined;
   if (!url) {
     let parsed;
@@ -233,6 +238,24 @@ function locationMatcher(router: RouterContext, basePath: string) {
 // a raw SSR attribute value as the DOM would read it back
 const attr = (v: unknown) => (v == null || v === false ? null : v === true ? "" : String(v));
 
+// a root-relative path `URL` keeps verbatim, with no dot or empty segments
+const simplePathRegex = /^(?:\/[\w-]+)+$/;
+
+/** Whether an href is a simple path that can't be the router's location or a parent of it. */
+export function locationMisses(router: Pick<RouterContext, "location">) {
+  let pathname: string | undefined;
+  let loc = "";
+  return (href: unknown) => {
+    const locationPath = router.location.pathname;
+    if (locationPath !== pathname) loc = comparablePath((pathname = locationPath));
+    return (
+      typeof href === "string" &&
+      simplePathRegex.test(href) &&
+      (href.length > loc.length || !loc.startsWith(href.toLowerCase()))
+    );
+  };
+}
+
 /** Server link handler: marks anchors by the client's rule, resolved against `page`. */
 export function setupServerLinkClaims(
   router: RouterContext,
@@ -242,7 +265,9 @@ export function setupServerLinkClaims(
   const basePath = router.base.path();
   const origin = page.origin;
   const match = locationMatcher(router, basePath);
+  const misses = locationMisses(router);
   setLinkClaim(attrs => {
+    if (misses(attrs.href)) return "";
     const url = managedLinkUrl(
       {
         href: attr(attrs.href),
