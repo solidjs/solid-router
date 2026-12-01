@@ -78,7 +78,7 @@ describe("setupNativeEvents", () => {
 
     originalWindow = global.window;
     mockWindow = {
-      location: { origin: "https://example.com" }
+      location: { origin: "https://example.com", protocol: "https:" }
     };
     global.window = mockWindow;
 
@@ -164,7 +164,7 @@ describe("anchor link handling", () => {
 
     originalWindow = global.window;
     global.window = {
-      location: { origin: "https://example.com" }
+      location: { origin: "https://example.com", protocol: "https:" }
     } as any;
 
     global.URL = class MockURL {
@@ -262,6 +262,213 @@ describe("anchor link handling", () => {
 
       expect(event.preventDefault).not.toHaveBeenCalled();
       expect(navigateFromRoute).not.toHaveBeenCalled();
+    });
+  });
+
+  test("should handle internal links on a custom standard scheme like Electron app:// (#755)", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.base = { path: () => "" } as any;
+
+      const prevURL = global.URL;
+      try {
+        (global.document as any).baseURI = "app://example/";
+        global.window = {
+          location: { origin: "app://example", protocol: "app:" }
+        } as any;
+        global.URL = class CustomSchemeMockURL {
+          protocol: string;
+          origin: string;
+          pathname: string;
+          search = "";
+          hash = "";
+
+          constructor(url: string) {
+            if (url.startsWith("blob:")) {
+              this.protocol = "blob:";
+              this.origin = "app://example";
+              this.pathname = url;
+            } else if (url.startsWith("mailto:")) {
+              this.protocol = "mailto:";
+              this.origin = "null";
+              this.pathname = url.slice(7);
+            } else if (url.startsWith("https://")) {
+              this.protocol = "https:";
+              this.origin = "https://example.com";
+              this.pathname = "/about";
+            } else if (url.startsWith("app://other")) {
+              this.protocol = "app:";
+              this.origin = "app://other";
+              this.pathname = "/about";
+            } else if (url.startsWith("app://example")) {
+              this.protocol = "app:";
+              this.origin = "app://example";
+              this.pathname = url.replace("app://example", "") || "/";
+            } else {
+              this.protocol = "app:";
+              this.origin = "app://example";
+              this.pathname = url;
+            }
+          }
+        } as any;
+
+        setupNativeEvents()(mockRouter);
+
+        // Internal relative link on app://example/
+        const relLink = createMockElement("a", { href: "/about" });
+        const relEvent = createMockEvent("click", relLink, { path: [relLink] });
+        clickHandler(relEvent);
+        expect(relEvent.preventDefault).toHaveBeenCalled();
+        expect(navigateFromRoute).toHaveBeenCalledWith("/about", expect.anything());
+
+        // Internal absolute same-origin app:// link
+        navigateFromRoute.mockClear();
+        const absLink = createMockElement("a", { href: "app://example/settings" });
+        const absEvent = createMockEvent("click", absLink, { path: [absLink] });
+        clickHandler(absEvent);
+        expect(absEvent.preventDefault).toHaveBeenCalled();
+        expect(navigateFromRoute).toHaveBeenCalledWith("/settings", expect.anything());
+
+        // SVG anchor on app://example/
+        navigateFromRoute.mockClear();
+        const svgLink = createMockElement("a", { href: "/svg-route", svg: "true" });
+        const svgEvent = createMockEvent("click", svgLink, { path: [svgLink] });
+        clickHandler(svgEvent);
+        expect(svgEvent.preventDefault).toHaveBeenCalled();
+        expect(navigateFromRoute).toHaveBeenCalledWith("/svg-route", expect.anything());
+
+        // blob:, mailto:, https:, and cross-origin app:// links must still be ignored
+        for (const href of [
+          "blob:app://example/abc",
+          "mailto:test@example.com",
+          "https://example.com/about",
+          "app://other/about"
+        ]) {
+          navigateFromRoute.mockClear();
+          const link = createMockElement("a", { href });
+          const evt = createMockEvent("click", link, { path: [link] });
+          clickHandler(evt);
+          expect(evt.preventDefault).not.toHaveBeenCalled();
+          expect(navigateFromRoute).not.toHaveBeenCalled();
+        }
+      } finally {
+        global.URL = prevURL;
+      }
+    });
+  });
+
+  test("should respect basePath on a custom standard scheme (#755)", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.base = { path: () => "/sub" } as any;
+
+      const prevURL = global.URL;
+      try {
+        (global.document as any).baseURI = "app://example/sub/";
+        global.window = {
+          location: { origin: "app://example", protocol: "app:" }
+        } as any;
+        global.URL = class CustomBaseMockURL {
+          protocol = "app:";
+          origin = "app://example";
+          pathname: string;
+          search = "";
+          hash = "";
+          constructor(url: string) {
+            this.pathname = url;
+          }
+        } as any;
+
+        setupNativeEvents()(mockRouter);
+
+        const inside = createMockElement("a", { href: "/sub/about" });
+        const insideEvent = createMockEvent("click", inside, { path: [inside] });
+        clickHandler(insideEvent);
+        expect(insideEvent.preventDefault).toHaveBeenCalled();
+        expect(navigateFromRoute).toHaveBeenCalledWith("/sub/about", expect.anything());
+
+        navigateFromRoute.mockClear();
+        const outside = createMockElement("a", { href: "/other" });
+        const outsideEvent = createMockEvent("click", outside, { path: [outside] });
+        clickHandler(outsideEvent);
+        expect(outsideEvent.preventDefault).not.toHaveBeenCalled();
+        expect(navigateFromRoute).not.toHaveBeenCalled();
+      } finally {
+        global.URL = prevURL;
+      }
+    });
+  });
+
+  test("should ignore file:// links with both Chromium (file://) and opaque (null) origins", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.base = { path: () => "" } as any;
+
+      const prevURL = global.URL;
+      try {
+        for (const origin of ["file://", "null"]) {
+          navigateFromRoute.mockClear();
+          (global.document as any).baseURI = "file:///app/index.html";
+          global.window = {
+            location: { origin, protocol: "file:" }
+          } as any;
+          global.URL = class FileMockURL {
+            protocol = "file:";
+            origin = origin;
+            pathname = "/other.html";
+            search = "";
+            hash = "";
+          } as any;
+
+          setupNativeEvents()(mockRouter);
+
+          const link = createMockElement("a", { href: "file:///other.html" });
+          const event = createMockEvent("click", link, { path: [link] });
+          clickHandler(event);
+
+          expect(event.preventDefault).not.toHaveBeenCalled();
+          expect(navigateFromRoute).not.toHaveBeenCalled();
+        }
+      } finally {
+        global.URL = prevURL;
+      }
+    });
+  });
+
+  test("should ignore blob: links even inside a blob: document", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.base = { path: () => "" } as any;
+
+      const prevURL = global.URL;
+      try {
+        (global.document as any).baseURI = "blob:https://example.com/doc-1";
+        global.window = {
+          location: { origin: "https://example.com", protocol: "blob:" }
+        } as any;
+        global.URL = class BlobDocMockURL {
+          protocol = "blob:";
+          origin = "https://example.com";
+          pathname = "https://example.com/doc-2";
+          search = "";
+          hash = "";
+        } as any;
+
+        setupNativeEvents()(mockRouter);
+
+        const link = createMockElement("a", { href: "blob:https://example.com/doc-2" });
+        const event = createMockEvent("click", link, { path: [link] });
+        clickHandler(event);
+
+        expect(event.preventDefault).not.toHaveBeenCalled();
+        expect(navigateFromRoute).not.toHaveBeenCalled();
+      } finally {
+        global.URL = prevURL;
+      }
     });
   });
 
