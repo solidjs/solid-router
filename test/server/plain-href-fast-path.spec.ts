@@ -6,7 +6,7 @@ import {
   normalizePath,
   plainHref
 } from "../../src/utils.js";
-import { plainHrefMisses } from "../../src/claims.js";
+import { locationMisses } from "../../src/claims.js";
 
 const viaUrl = (path: string) =>
   new URL(mockBase + normalizePath(path.split(/[?#]/, 1)[0])).pathname
@@ -59,7 +59,10 @@ describe("plain path fast path", () => {
   });
 });
 
-describe("plainHrefMisses", () => {
+describe("locationMisses", () => {
+  const missesAt = (href: string, location: string) =>
+    locationMisses({ location: { pathname: location } as any })(href);
+
   const state = (href: string, location: string) => {
     const url = new URL(href, "http://sr/page/here?x=1");
     return linkMatcher({ pathname: location, search: "" }, "")(url.pathname + url.search);
@@ -82,7 +85,7 @@ describe("plainHrefMisses", () => {
       if (!URL.canParse(href, "http://sr/page/here?x=1")) continue;
       const { active: a, current } = state(href, location);
       if (a) active++;
-      if (plainHrefMisses(href, comparablePath(location))) {
+      if (missesAt(href, location)) {
         misses++;
         expect(a || current, `${href} on ${location}`).toBe(false);
       }
@@ -91,13 +94,13 @@ describe("plainHrefMisses", () => {
     expect(active).toBeGreaterThan(1000);
   });
 
-  test("rejects unrelated plain paths and leaves the rest to the matcher", () => {
+  test("rejects unrelated simple paths and leaves the rest to the matcher", () => {
     for (const [href, loc] of [
       ["/server-side-rendered/1", "/server-side-rendered"],
       ["/a", ""],
       ["/About/x", "/about"]
     ])
-      expect(plainHrefMisses(href, loc), href).toBe(true);
+      expect(missesAt(href, loc), href).toBe(true);
     for (const [href, loc] of [
       ["/a", "/a"],
       ["/A/", "/a"],
@@ -107,10 +110,12 @@ describe("plainHrefMisses", () => {
       ["/a//#y", "/a"],
       ["/", ""],
       ["/a/../b", "/b"],
+      ["/a.b", "/a"],
+      ["/a~b", "/x"],
       ["/%61", "/a"],
       ["relative", "/a"],
       ["//x.example/a", "/a"]
     ])
-      expect(plainHrefMisses(href, loc), href).toBe(false);
+      expect(missesAt(href, loc), href).toBe(false);
   });
 });
