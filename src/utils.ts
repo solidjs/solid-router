@@ -11,11 +11,27 @@ import type {
 } from "./types.js";
 
 const hasSchemeRegex = /^(?:[a-z0-9]+:)?\/\//i;
-const trimPathRegex = /^\/+|(\/)\/+$/g;
 export const mockBase = "http://sr";
 
+function trimPath(path: string) {
+  let start = 0;
+  let end = path.length;
+  while (start < end && path.charCodeAt(start) === 47) start++;
+  if (start === end) return "";
+  while (end > start + 1 && path.charCodeAt(end - 1) === 47 && path.charCodeAt(end - 2) === 47) {
+    end--;
+  }
+  return path.slice(start, end);
+}
+
+function stripTrailingSlashes(path: string) {
+  let end = path.length;
+  while (end > 0 && path.charCodeAt(end - 1) === 47) end--;
+  return end === path.length ? path : path.slice(0, end);
+}
+
 export function normalizePath(path: string, omitSlash: boolean = false) {
-  const s = path.replace(trimPathRegex, "$1");
+  const s = trimPath(path);
   return s ? (omitSlash || /^[?#]/.test(s) ? s : "/" + s) : "";
 }
 
@@ -27,7 +43,9 @@ export function normalizePath(path: string, omitSlash: boolean = false) {
  */
 export const comparablePath = (path: string) => {
   const p = normalizePath(path.split(/[?#]/, 1)[0]);
-  return (isServer && isPlainPath(p) ? p : new URL(mockBase + p).pathname).toLowerCase().replace(/\/$/, "");
+  return (isServer && isPlainPath(p) ? p : new URL(mockBase + p).pathname)
+    .toLowerCase()
+    .replace(/\/$/, "");
 };
 
 // characters `URL` keeps verbatim in a special-scheme path (no `%`, `\`)
@@ -47,9 +65,7 @@ export function plainHref(href: string) {
   const m = plainHrefRegex.exec(href);
   if (!m || hasDotSegment(m[1])) return;
   const pathname = m[1];
-  const comparable = (
-    pathname.endsWith("/") ? pathname.replace(/\/+$/, "") : pathname
-  ).toLowerCase();
+  const comparable = stripTrailingSlashes(pathname).toLowerCase();
   return { pathname, search: m[2] ? "?" + m[2] : "", comparable };
 }
 
@@ -59,7 +75,7 @@ export function plainHref(href: string) {
  * Case-insensitive; no base (`""` or `/`) covers every path.
  */
 export function isUnderBase(pathname: string, base: string) {
-  const b = base.toLowerCase().replace(/\/+$/, "");
+  const b = stripTrailingSlashes(base).toLowerCase();
   const p = pathname.split(/[?#]/, 1)[0].toLowerCase();
   return !b || !p || p === b || p.startsWith(b + "/");
 }
