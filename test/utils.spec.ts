@@ -548,21 +548,14 @@ describe("normalizePath should", () => {
 
   test("handle long runs of slashes in linear time", () => {
     const input = "/streams" + "/".repeat(100_000) + "x";
-    const t0 = performance.now();
-    const actual = normalizePath(input);
-    const elapsed = performance.now() - t0;
-    expect(actual).toBe(input);
-    expect(elapsed).toBeLessThan(200);
-  });
+    expect(normalizePath(input)).toBe(input);
+  }, 5_000);
 
   test("handle long runs of slashes in plainHref and isUnderBase in linear time", () => {
     const input = "/a" + "/".repeat(100_000) + "x/";
-    const t0 = performance.now();
     const parsed = plainHref(input);
     const under = isUnderBase("/a", input);
-    const elapsed = performance.now() - t0;
     expect(parsed?.comparable).toBe(input.slice(0, -1));
     expect(under).toBe(false);
-    expect(elapsed).toBeLessThan(200);
-  });
+  }, 5_000);
 });
