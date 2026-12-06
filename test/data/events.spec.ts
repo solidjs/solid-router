@@ -78,7 +78,7 @@ describe("setupNativeEvents", () => {
 
     originalWindow = global.window;
     mockWindow = {
-      location: { origin: "https://example.com" }
+      location: { origin: "https://example.com", protocol: "https:" }
     };
     global.window = mockWindow;
 
@@ -164,7 +164,7 @@ describe("anchor link handling", () => {
 
     originalWindow = global.window;
     global.window = {
-      location: { origin: "https://example.com" }
+      location: { origin: "https://example.com", protocol: "https:" }
     } as any;
 
     global.URL = class MockURL {
@@ -263,6 +263,105 @@ describe("anchor link handling", () => {
       expect(event.preventDefault).not.toHaveBeenCalled();
       expect(navigateFromRoute).not.toHaveBeenCalled();
     });
+  });
+
+  const clickInEnv = (
+    env: {
+      baseURI: string;
+      origin: string;
+      basePath?: string;
+      originOverride?: (u: URL) => string | undefined;
+    },
+    attrs: Record<string, string>
+  ) =>
+    createRoot(dispose => {
+      const prev = { baseURI: global.document.baseURI, window: global.window, URL: global.URL };
+      try {
+        (global.document as any).baseURI = env.baseURI;
+        global.window = {
+          location: { origin: env.origin, protocol: new RealURL(env.baseURI).protocol }
+        } as any;
+        global.URL = env.originOverride
+          ? (class extends RealURL {
+              get origin(): string {
+                return env.originOverride!(this) ?? super.origin;
+              }
+            } as any)
+          : RealURL;
+
+        const navigateFromRoute = vi.fn();
+        mockRouter.navigatorFactory = () => navigateFromRoute;
+        mockRouter.base = { path: () => env.basePath ?? "" } as any;
+        setupNativeEvents()(mockRouter);
+
+        const link = createMockElement("a", attrs);
+        const event = createMockEvent("click", link, { path: [link] });
+        clickHandler(event);
+        return { event, navigateFromRoute };
+      } finally {
+        dispose();
+        (global.document as any).baseURI = prev.baseURI;
+        global.window = prev.window;
+        global.URL = prev.URL;
+      }
+    });
+
+  const appOrigin = (u: URL) =>
+    u.protocol === "app:" && u.host
+      ? `app://${u.host}`
+      : u.protocol === "blob:" && u.pathname.startsWith("app://")
+        ? `app://${new RealURL(u.pathname).host}`
+        : undefined;
+
+  test.each([
+    ["relative", { href: "/about" }, "", "/about"],
+    ["absolute same-origin", { href: "app://example/settings" }, "", "/settings"],
+    ["SVG", { href: "/svg-route", svg: "true" }, "", "/svg-route"],
+    ["inside basePath", { href: "/sub/about" }, "/sub", "/sub/about"],
+    ["outside basePath", { href: "/other" }, "/sub", null],
+    ["blob: inheriting custom origin", { href: "blob:app://example/abc" }, "", null],
+    ["mailto:", { href: "mailto:test@example.com" }, "", null],
+    ["https:", { href: "https://example.com/about" }, "", null],
+    ["cross-origin app://", { href: "app://other/about" }, "", null]
+  ])("custom standard scheme app:// (%s) (#755)", (_, attrs, basePath, expected) => {
+    const { event, navigateFromRoute } = clickInEnv(
+      {
+        baseURI: `app://example${basePath}/`,
+        origin: "app://example",
+        basePath,
+        originOverride: appOrigin
+      },
+      attrs
+    );
+    if (expected) {
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(navigateFromRoute).toHaveBeenCalledWith(expected, expect.anything());
+    } else {
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(navigateFromRoute).not.toHaveBeenCalled();
+    }
+  });
+
+  test.each<[string, string, string, string, ((u: URL) => string | undefined)?]>([
+    ["file:// opaque origin", "file:///app/index.html", "null", "file:///other.html"],
+    [
+      "file:// Chromium origin",
+      "file:///app/index.html",
+      "file://",
+      "file:///other.html",
+      u => (u.protocol === "file:" ? "file://" : undefined)
+    ],
+    [
+      "blob: inside blob: document",
+      "blob:https://example.com/doc-1",
+      "https://example.com",
+      "blob:https://example.com/doc-2"
+    ],
+    ["opaque custom scheme", "custom://app/", "null", "/about"]
+  ])("ignores %s", (_, baseURI, origin, href, originOverride) => {
+    const { event, navigateFromRoute } = clickInEnv({ baseURI, origin, originOverride }, { href });
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(navigateFromRoute).not.toHaveBeenCalled();
   });
 
   test("only intercepts links under the base path on a segment boundary", () => {
