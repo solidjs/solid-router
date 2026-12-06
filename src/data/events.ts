@@ -98,10 +98,21 @@ export function setupNativeEvents({
 
       // a clone from a `<template>` keeps a raw `href` until it is adopted (#704)
       const url = new URL(href, document.baseURI);
-      // Skip non-http(s) schemes (blob:, mailto:, tel:, data:, ...). blob: URLs
-      // inherit the page origin, so the origin check below won't reject them. #382
-      if (url.protocol !== "https:" && url.protocol !== "http:") return;
-      if (url.origin !== window.location.origin || !isUnderBase(url.pathname, basePath)) return;
+      // Skip schemes that differ from the current document (e.g. blob:, mailto:,
+      // tel:, data:, ...), while allowing custom standard schemes like Electron's
+      // app:// that share both protocol and origin with the document (#755).
+      // Reject blob: and file: explicitly too: blob: URLs inherit the page origin
+      // (#382) and blob: documents match their own protocol, while Chromium
+      // serializes file: origins as "file://" rather than "null".
+      if (
+        url.protocol !== window.location.protocol ||
+        url.protocol === "file:" ||
+        url.protocol === "blob:" ||
+        url.origin === "null" ||
+        url.origin !== window.location.origin ||
+        !isUnderBase(url.pathname, basePath)
+      )
+        return;
       return url;
     }
 
