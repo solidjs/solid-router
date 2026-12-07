@@ -1,7 +1,7 @@
 import { createMemo, lazy, Loading } from "solid-js";
 import { sharedConfig } from "solid-js/internal";
 import { isServer } from "@solidjs/web";
-import { createRouter, query, useIsRouting } from "../../src/index.js";
+import { createRouter, query, useIsRouting, useSearchParams } from "../../src/index.js";
 
 // Route components are lazy with a moduleUrl, as the Vite plugin's file routes
 // are. The server manifest answers for them, so the root <Loading> serializes
@@ -31,10 +31,12 @@ export function createApp(options: { scrollRestoration?: boolean } = {}) {
 
   function Home() {
     const data = createMemo(() => home(), { deferStream: true });
+    const [search] = useSearchParams();
     return (
-      <main>
+      <main data-color={search.color ?? "unset"}>
         <h1>{data()}</h1>
         <a href="/destination">Destination</a>
+        <a id="clear-color" href="/" aria-label="Clear color filter" />
       </main>
     );
   }

@@ -1,4 +1,4 @@
-import { createMemo, getOwner, runWithOwner } from "solid-js";
+import { createMemo, getOwner, isHydrating, runWithOwner } from "solid-js";
 import { isServer } from "@solidjs/web";
 import type {
   StandardSchemaV1,
@@ -248,6 +248,10 @@ export function createMemoObject<T extends Record<string | symbol, unknown>>(fn:
   return new Proxy(<T>{}, {
     get(_, property) {
       if (!map.has(property)) {
+        // A deferred route can first read a key after a navigation. Keep the
+        // read in its hydration scope until the property memo can be created.
+        if (isHydrating()) return fn()[property];
+
         runWithOwner(owner, () =>
           map.set(
             property,

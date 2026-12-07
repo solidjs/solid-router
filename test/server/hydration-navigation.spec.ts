@@ -40,8 +40,8 @@ for (const fixture of fixtures) {
       import { createRequestEvent, generateHydrationScript, renderToStream } from "@solidjs/web";
       import { provideRequestEvent } from "@solidjs/web/storage";
       import { createApp } from "./${fixture}";
-      export function start() {
-        const event = createRequestEvent(new Request("http://localhost/"));
+      export function start(url = "http://localhost/") {
+        const event = createRequestEvent(new Request(url));
         return provideRequestEvent(event, () => {
           const app = createApp();
           const chunks = [];
@@ -78,7 +78,7 @@ type Stream = {
 
 describe("navigation during hydration", () => {
   let server: ViteDevServer;
-  const apps = {} as Record<Fixture, { start: () => Stream; code: string }>;
+  const apps = {} as Record<Fixture, { start: (url?: string) => Stream; code: string }>;
 
   beforeAll(async () => {
     server = await createServer({
@@ -123,9 +123,10 @@ describe("navigation during hydration", () => {
       navigationType?: string;
       scrollLog?: string[];
       scrollMode?: ScrollRestoration;
+      url?: string;
     } & Record<string, unknown> = {}
   ) {
-    const stream = apps[fixture].start();
+    const stream = apps[fixture].start(options.url);
     await stream.shell;
     const consumed = stream.chunks.length;
     const errors: unknown[] = [];
@@ -136,7 +137,7 @@ describe("navigation during hydration", () => {
     console.on("jsdomError", (error: unknown) => errors.push(error));
     let streaming = true;
     const dom = new JSDOM(stream.bootstrap + '<div id="app">' + stream.chunks.join("") + "</div>", {
-      url: "http://localhost/",
+      url: options.url ?? "http://localhost/",
       runScripts: "dangerously",
       virtualConsole: console,
       beforeParse(window: Window) {
@@ -692,6 +693,33 @@ describe("navigation during hydration", () => {
       expect(window.document.querySelectorAll("main")).toHaveLength(1);
       expect(errors).toEqual([]);
     } finally {
+      await finish();
+      app.dispose();
+      dom.window.close();
+    }
+  });
+
+  test("a search-only navigation before a lazy route hydrates updates its search params", async () => {
+    const { dom, window, app, errors, finish } = await setup("hydration-lazy-route", {
+      url: "http://localhost/?color=red"
+    });
+    const color = () => window.document.querySelector("main").dataset.color;
+
+    try {
+      expect(color()).toBe("red");
+
+      const click = new window.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+      window.document.querySelector("#clear-color").dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(true);
+      await vi.waitFor(() => expect(window.location.search).toBe(""));
+      expect(app.isHydrationInProgress()).toBe(true);
+
+      app.releaseModules();
+      await finish();
+      expect(color()).toBe("unset");
+      expect(errors).toEqual([]);
+    } finally {
+      app.releaseModules();
       await finish();
       app.dispose();
       dom.window.close();
