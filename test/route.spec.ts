@@ -1,8 +1,34 @@
 import { vi } from "vitest";
-import { createBranch, createBranches, createRoutes } from "../src/routing.js";
+import { createBranch, createBranches, createRoutes, getRouteMatches } from "../src/routing.js";
 import type { RouteDefinition } from "../src/index.js";
 
 const createRoute = (...args: Parameters<typeof createRoutes>) => createRoutes(...args)[0];
+
+describe("route lookup", () => {
+  test("a rejected branch leaves encoded segments intact for nested routes and splats", () => {
+    const branches = createBranches([
+      { path: "/users/:id/files/:name", matchFilters: { id: /^\d+$/ } },
+      { path: "/users/:id", children: { path: "files/*rest" } }
+    ]);
+    const matches = getRouteMatches(branches, "/USERS/Ab%2FC/files/Part%252F1/");
+    expect(matches.map(match => match.params)).toEqual([
+      { id: "Ab/C" },
+      { id: "Ab/C", rest: "Part%2F1" }
+    ]);
+    expect(getRouteMatches(branches, "/users/Ab//files/part")).toEqual([]);
+    expect(getRouteMatches(branches, "/users/42/files/next")[0].params).toEqual({
+      id: "42",
+      name: "next"
+    });
+  });
+
+  test("standalone route and branch matchers work as array callbacks", () => {
+    const [branch] = createBranches({ path: "/item/:id" });
+    const paths = ["/other", "/item/123"];
+    expect(paths.map(branch.matcher)[1]?.[0].params).toEqual({ id: "123" });
+    expect(paths.map(branch.routes[0].matcher)[1]?.params).toEqual({ id: "123" });
+  });
+});
 
 describe("createRoutes should", () => {
   describe(`return an array of objects for each path`, () => {

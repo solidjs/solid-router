@@ -59,6 +59,7 @@ export function plainHref(href: string) {
  * Case-insensitive; no base (`""` or `/`) covers every path.
  */
 export function isUnderBase(pathname: string, base: string) {
+  if (base === "" || base === "/") return true;
   const b = base.toLowerCase().replace(/\/+$/, "");
   const p = pathname.split(/[?#]/, 1)[0].toLowerCase();
   return !b || !p || p === b || p.startsWith(b + "/");
@@ -156,6 +157,20 @@ export function extractSearchParams(url: URL): SearchParams {
   return { ...params };
 }
 
+export function splitPathname(
+  location: string,
+  parsed?: readonly string[]
+): readonly string[] | null {
+  // A standalone matcher used as an array callback receives an index instead.
+  if (Array.isArray(parsed)) return parsed;
+  const segments = location.split("/");
+  // Tolerate a single leading and trailing slash, but reject empty interior
+  // segments so `/foo//bar` doesn't silently match `/foo/bar` (#567).
+  if (segments[0] === "") segments.shift();
+  if (segments.length && segments[segments.length - 1] === "") segments.pop();
+  return segments.includes("") ? null : segments;
+}
+
 export function createMatcher<S extends string>(
   path: S,
   partial?: boolean,
@@ -165,13 +180,9 @@ export function createMatcher<S extends string>(
   const segments = pattern.split("/").filter(Boolean);
   const len = segments.length;
 
-  return (location: string): PathMatch | null => {
-    const locSegments = location.split("/");
-    // tolerate a single leading and trailing slash, but reject empty interior
-    // segments so `/foo//bar` doesn't silently match `/foo/bar` (#567)
-    if (locSegments[0] === "") locSegments.shift();
-    if (locSegments.length && locSegments[locSegments.length - 1] === "") locSegments.pop();
-    if (locSegments.includes("")) return null;
+  return (location: string, parsed?: readonly string[]): PathMatch | null => {
+    const locSegments = splitPathname(location, parsed);
+    if (!locSegments) return null;
     const lenDiff = locSegments.length - len;
     if (lenDiff < 0 || (lenDiff > 0 && splat === undefined && !partial)) {
       return null;
