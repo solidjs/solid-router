@@ -7,7 +7,7 @@ import {
   mergeSearchString,
   extractSearchParams
 } from "../src/utils.js";
-import { createRoot } from "solid-js";
+import { createMemo, createRoot, getOwner } from "solid-js";
 
 describe("resolvePath should", () => {
   test("normalize the base arg", () => {
@@ -452,6 +452,28 @@ describe("joinPaths should", () => {
 });
 
 describe("createMemoObject should", () => {
+  test("keep sibling hydration ids stable when a property is first read inside a memo", () => {
+    const getSiblingId = (readQuery: boolean) =>
+      createRoot(
+        dispose => {
+          try {
+            const query = createMemoObject(() => ({ color: "red" }));
+            const selected = createMemo(() => (readQuery ? query.color : undefined));
+            expect(selected()).toBe(readQuery ? "red" : undefined);
+
+            return createMemo(() => getOwner()!.id)();
+          } finally {
+            dispose();
+          }
+        },
+        { id: "router" }
+      );
+
+    const unreadId = getSiblingId(false);
+    expect(unreadId).toBeDefined();
+    expect(getSiblingId(true)).toBe(unreadId);
+  });
+
   test("allow listing its own keys", () => {
     createRoot(() => {
       const actual = createMemoObject(() => ({

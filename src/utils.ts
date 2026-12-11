@@ -251,7 +251,8 @@ export function createMemoObject<T extends Record<string | symbol, unknown>>(fn:
         runWithOwner(owner, () =>
           map.set(
             property,
-            createMemo(() => fn()[property])
+            // The memo is created on first read, so it must not claim a hydration ID.
+            createMemo(() => fn()[property], { transparent: true })
           )
         );
       }
