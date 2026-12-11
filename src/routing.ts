@@ -52,6 +52,7 @@ import {
   normalizePath,
   resolvePath,
   createMatcher,
+  splitPathname,
   joinPaths,
   scoreRoute,
   mergeSearchString,
@@ -235,8 +236,12 @@ export const useMatch = <S extends string | TypedPath>(
     expandOptionals(String(path())).map(path => createMatcher(path, undefined, matchFilters))
   );
   return createMemo(() => {
-    for (const matcher of matchers()) {
-      const match = matcher(location.pathname);
+    const candidates = matchers();
+    const pathname = location.pathname;
+    const segments = splitPathname(pathname);
+    if (!segments) return;
+    for (const matcher of candidates) {
+      const match = matcher(pathname, segments);
       if (match) return match as PathMatch<S extends string ? RouteParams<S> : Params>;
     }
   });
@@ -590,15 +595,27 @@ export function createRoutes(routeDef: RouteDefinition, base: string = ""): Rout
   }, []);
 }
 
+// Internal matchers can reuse the current lookup's segments. Public matchers
+// still accept a pathname alone and custom matchers can ignore the extra argument.
+function matchWithSegments<T>(
+  candidate: { matcher(pathname: string, segments: readonly string[]): T },
+  pathname: string,
+  segments: readonly string[]
+): T {
+  return candidate.matcher(pathname, segments);
+}
+
 export function createBranch(routes: RouteDescription[], index: number = 0): Branch {
   return {
     routes,
     score: scoreRoute(routes[routes.length - 1]) * 10000 - index,
-    matcher(location) {
+    matcher(location, parsed?: readonly string[]) {
+      const segments = splitPathname(location, parsed);
+      if (!segments) return null;
       const matches: RouteMatch[] = [];
       for (let i = routes.length - 1; i >= 0; i--) {
         const route = routes[i];
-        const match = route.matcher(location);
+        const match = matchWithSegments(route, location, segments);
         if (!match) {
           return null;
         }
@@ -664,8 +681,10 @@ export function createBranches(
 }
 
 export function getRouteMatches(branches: Branch[], location: string): RouteMatch[] {
+  const segments = splitPathname(location);
+  if (!segments) return [];
   for (let i = 0, len = branches.length; i < len; i++) {
-    const match = branches[i].matcher(location);
+    const match = matchWithSegments(branches[i], location, segments);
     if (match) {
       return match;
     }
