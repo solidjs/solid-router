@@ -503,6 +503,8 @@ Every node coerces via `toString`, so nodes drop straight into `href`, `navigate
 
 There is no link component. Use `<a>`; the router intercepts same-origin clicks through delegation and manages link state through compiler-claimed anchors — correct at creation (so late mounts under `<Show>`, `<For>`, or portals are never stale) and refreshed if a dynamic `href` changes.
 
+When a link navigates to a new fragment, Tab continues from the target. For example, `<a href="#main">Skip to main</a>` lets keyboard users skip the navigation even when `<main id="main">` has no `tabindex`.
+
 Behavior modifiers are attributes, so they work identically in client, server-rendered, and third-party markup:
 
 | attribute  | description                                                                                                         |

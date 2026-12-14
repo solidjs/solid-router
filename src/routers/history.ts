@@ -64,11 +64,19 @@ function notifyIfNotBlocked(
   };
 }
 
-function scrollToHash(hash: string, fallbackTop?: boolean) {
+function scrollToHash(hash: string, scroll?: boolean) {
   const el = hash && document.getElementById(hash);
   if (el) {
     el.scrollIntoView();
-  } else if (fallbackTop) {
+    if (scroll === false) return;
+
+    // pushState doesn't move the starting point for Tab like a native
+    // fragment navigation. Make plain targets such as <main> focusable briefly.
+    const needsTabIndex = el.tabIndex < 0 && !el.hasAttribute("tabindex");
+    if (needsTabIndex) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    if (needsTabIndex) el.removeAttribute("tabindex");
+  } else if (scroll) {
     window.scrollTo(0, 0);
   }
 }
