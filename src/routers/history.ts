@@ -70,12 +70,19 @@ function scrollToHash(hash: string, scroll?: boolean) {
     el.scrollIntoView();
     if (scroll === false) return;
 
+    // A control named "focus" shadows the method on its form.
+    const focus = el instanceof HTMLFormElement ? HTMLElement.prototype.focus : el.focus;
+    if (typeof focus !== "function") return;
+
     // pushState doesn't move the starting point for Tab like a native
     // fragment navigation. Make plain targets such as <main> focusable briefly.
     const needsTabIndex = el.tabIndex < 0 && !el.hasAttribute("tabindex");
     if (needsTabIndex) el.tabIndex = -1;
-    el.focus({ preventScroll: true });
-    if (needsTabIndex) el.removeAttribute("tabindex");
+    try {
+      focus.call(el, { preventScroll: true });
+    } finally {
+      if (needsTabIndex && el.tabIndex === -1) el.removeAttribute("tabindex");
+    }
   } else if (scroll) {
     window.scrollTo(0, 0);
   }
