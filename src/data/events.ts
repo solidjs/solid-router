@@ -112,6 +112,24 @@ export function setupNativeEvents({
       const to = router.parsePath(url.pathname + url.search + url.hash);
       const state = a.getAttribute("state");
 
+      // Let the browser handle same-page fragment links natively (e.g. "Skip to
+      // main" `<a href="#main">`) when not in hash-routing mode and no router
+      // navigation attributes are set, so native scrolling, `:target`, and
+      // sequential focus navigation work properly.
+      if (
+        url.hash &&
+        url.pathname === window.location.pathname &&
+        url.search === window.location.search &&
+        router.parsePath(url.pathname + url.search) ===
+          router.location.pathname + router.location.search &&
+        !a.hasAttribute("replace") &&
+        !a.hasAttribute("noscroll") &&
+        !state &&
+        !router.renderPath("/").startsWith("#")
+      ) {
+        return;
+      }
+
       evt.preventDefault();
       // Only a click the router acts on joins the event's interaction: this
       // listener hears every click on the document.
