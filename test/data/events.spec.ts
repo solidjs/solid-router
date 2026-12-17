@@ -183,18 +183,17 @@ describe("anchor link handling", () => {
           this.pathname = url;
           this.search = "";
           this.hash = "";
-        } else if (url.startsWith("/")) {
-          this.protocol = "https:";
-          this.origin = "https://example.com";
-          this.pathname = url;
-          this.search = "";
-          this.hash = "";
-        } else if (url.startsWith("https://example.com")) {
-          this.protocol = "https:";
-          this.origin = "https://example.com";
-          this.pathname = url.replace("https://example.com", "") || "/";
-          this.search = "";
-          this.hash = "";
+        } else if (
+          url.startsWith("/") ||
+          url.startsWith("#") ||
+          url.startsWith("https://example.com")
+        ) {
+          const parsed = new RealURL(url, "https://example.com/");
+          this.protocol = parsed.protocol;
+          this.origin = parsed.origin;
+          this.pathname = parsed.pathname;
+          this.search = parsed.search;
+          this.hash = parsed.hash;
         } else {
           this.protocol = "https:";
           this.origin = "https://other.com";
@@ -242,6 +241,114 @@ describe("anchor link handling", () => {
       clickHandler(event);
 
       expect(event.preventDefault).not.toHaveBeenCalled();
+    });
+  });
+
+  test("lets the browser handle same-page hash links natively (solidjs/solid#5415)", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.location = { pathname: "/", search: "", hash: "" } as any;
+      mockRouter.renderPath = (p: string) => p;
+      global.window.location = {
+        origin: "https://example.com",
+        pathname: "/",
+        search: ""
+      } as any;
+      setupNativeEvents()(mockRouter);
+
+      const link = createMockElement("a", { href: "/#main" });
+      const event = createMockEvent("click", link, { path: [link] });
+
+      clickHandler(event);
+
+      expect(event.preventDefault).not.toHaveBeenCalled();
+      expect(navigateFromRoute).not.toHaveBeenCalled();
+    });
+  });
+
+  test("intercepts cross-page hash links", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.location = { pathname: "/", search: "", hash: "" } as any;
+      mockRouter.renderPath = (p: string) => p;
+      global.window.location = {
+        origin: "https://example.com",
+        pathname: "/",
+        search: ""
+      } as any;
+      setupNativeEvents()(mockRouter);
+
+      const link = createMockElement("a", { href: "/other#main" });
+      const event = createMockEvent("click", link, { path: [link] });
+
+      clickHandler(event);
+
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(navigateFromRoute).toHaveBeenCalledWith("/other#main", {
+        resolve: false,
+        replace: false,
+        scroll: true,
+        state: undefined
+      });
+    });
+  });
+
+  test("intercepts same-page hash links when replace, noscroll, or state is set", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.location = { pathname: "/", search: "", hash: "" } as any;
+      mockRouter.renderPath = (p: string) => p;
+      global.window.location = {
+        origin: "https://example.com",
+        pathname: "/",
+        search: ""
+      } as any;
+      setupNativeEvents()(mockRouter);
+
+      const cases: Record<string, string>[] = [
+        { href: "/#main", replace: "" },
+        { href: "/#main", noscroll: "" },
+        { href: "/#main", state: '{"from":"skip"}' }
+      ];
+      for (const attrs of cases) {
+        const link = createMockElement("a", attrs);
+        const event = createMockEvent("click", link, { path: [link] });
+        clickHandler(event);
+        expect(event.preventDefault).toHaveBeenCalled();
+      }
+      expect(navigateFromRoute).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  test("intercepts hash links in hashHistory mode", () => {
+    return createRoot(() => {
+      const navigateFromRoute = vi.fn();
+      mockRouter.navigatorFactory = () => navigateFromRoute;
+      mockRouter.location = { pathname: "/", search: "", hash: "" } as any;
+      mockRouter.renderPath = (p: string) => `#${p}`;
+      mockRouter.parsePath = (p: string) => p.replace(/^.*?#/, "") || "/";
+      global.window.location = {
+        origin: "https://example.com",
+        pathname: "/",
+        search: ""
+      } as any;
+      setupNativeEvents()(mockRouter);
+
+      const link = createMockElement("a", { href: "/#/about" });
+      const event = createMockEvent("click", link, { path: [link] });
+
+      clickHandler(event);
+
+      expect(event.preventDefault).toHaveBeenCalled();
+      expect(navigateFromRoute).toHaveBeenCalledWith("/about", {
+        resolve: false,
+        replace: false,
+        scroll: true,
+        state: undefined
+      });
     });
   });
 
