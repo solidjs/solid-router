@@ -544,7 +544,9 @@ const Router = createRouter({ routes, links: pendingLinks });
 
 It marks the links whose path covers the in-flight destination of a link click or `navigate()` call — by the same path rule as `data-active` — until that navigation lands. Back/forward traversals don't mark links pending. `data-pending` agrees with `useLinkState().pending` at every moment; the hook works with or without the plugin.
 
-One rule decides both, for anchors and `useLinkState` alike:
+The router also tells the browser when a navigation has been held for more than 100ms, so the browser can show its own indicator, such as the tab spinner in Chrome. It is automatic with `browserHistory()` (the default) and `hashHistory()`, and does nothing in browsers without the Navigation API. It is easy to miss, so keep styling pending state on the page too. The browser's Stop button ends the indicator, not the navigation.
+
+One rule decides both `data-active` and `data-pending`, for anchors and `useLinkState` alike:
 
 - **current** (`aria-current="page"`) — same path and same query, ignoring parameter order and the hash. On `/?filter=active`, `<a href="/?filter=active">` is current and `<a href="/">` is not.
 - **active** (`data-active`, and `data-pending` for the in-flight target) — the path only, exact or prefix, so both of those links are active there. The root path (the router's `base`, when it has one) only ever matches exactly, so `href={paths()}` doesn't light up on every page.

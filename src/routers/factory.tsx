@@ -57,6 +57,7 @@ import type {
   ValidFilters
 } from "../types.js";
 import { mockBase } from "../utils.js";
+import { createBrowserLoading } from "./browserLoading.js";
 import { Root, Routes } from "./components.jsx";
 import { browserHistory } from "./history.js";
 import type { RouterHistory } from "./history.js";
@@ -357,6 +358,7 @@ function createIntegration(
   history: RouterHistory,
   match: (pathname: string) => RouteMatch[]
 ): RouterIntegration {
+  const loading = history._page && createBrowserLoading();
   let committing = false;
   // Writes whose transition has landed (see `RouterIntegration.settled`).
   const settled = new WeakSet<LocationChange>();
@@ -380,6 +382,7 @@ function createIntegration(
         write(headed => (written = resolveLocationWrite(headed, next)) || headed);
         if (written && written._navigation) {
           const next = written;
+          loading && loading.start();
           // Register out of band so a destination error boundary replacing the
           // Router subtree cannot suppress the winning history commit. The
           // settle is tied to the transition carrying the write: it fires when
@@ -388,6 +391,7 @@ function createIntegration(
           runWithOwner(null, () =>
             onSettled(() => {
               settled.add(next);
+              loading && loading.settled();
               if (next._navigation! < 0 || read() !== next) return;
               committing = true;
               try {
@@ -421,6 +425,7 @@ function createIntegration(
     }
   ];
 
+  loading && onCleanup(loading.stop);
   history.init &&
     onCleanup(
       history.init((value = history.get()) => {

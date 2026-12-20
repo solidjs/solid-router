@@ -84,6 +84,8 @@ export interface RouterHistory {
   set: (next: LocationChange) => void;
   init?: (notify: (value?: string | LocationChange) => void) => () => void;
   utils?: Partial<RouterUtils>;
+  /** @internal Writes the page's own history, so held navigations show the browser's loading indicator. */
+  _page?: true;
 }
 
 export function browserHistory(): RouterHistory {
@@ -97,6 +99,7 @@ export function browserHistory(): RouterHistory {
   const beforeLeave: BeforeLeaveSlot = {};
   if (!isServer) saveCurrentDepth();
   return {
+    _page: true,
     get: getSource,
     set({ value, replace, scroll, state }) {
       if (replace) {
@@ -146,6 +149,7 @@ export function hashHistory(): RouterHistory {
   const beforeLeave: BeforeLeaveSlot = {};
   if (!isServer) saveCurrentDepth();
   return {
+    _page: true,
     get: getSource,
     set({ value, replace, scroll, state }) {
       if (replace) {
