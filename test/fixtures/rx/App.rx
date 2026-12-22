@@ -1,0 +1,76 @@
+// Uses each export src/index.d.rx declares. test/rx.spec.ts compiles it.
+import { createRouter, intentPreload, tapPreload, viewportPreload, eagerPreload, browserHistory, hashHistory, memoryHistory } from "@solidjs/router"
+import { useParams, useLocation, useSearchParams, useNavigate, useMatch, useRouteMatches, useIsRouting, useHref, useResolvedPath, useLinkState, useInRouter, useBeforeLeave, usePreloadRoute } from "@solidjs/router"
+import { useAction, useSubmissions, revalidate } from "@solidjs/router"
+import { getUser, saveUser, emptyForm } from "./data"
+
+context theme: string
+
+component Layout(props) {
+  provide theme = "dark"
+  location = useLocation()
+  routing = useIsRouting()
+  matches = useRouteMatches()
+  inRouter = useInRouter()
+  source left := 0
+  action guard(e) { left := left + 1 }
+  _leave = useBeforeLeave(guard)
+
+  <nav class={routing ? "busy" : ""}>{location.pathname} {matches.length} {inRouter ? "in" : "out"} {left}</nav>
+  // the routes' `errored`, `loading` and `theme` are here: `inside component`
+  {errored fallback(e) { <p>{e.message}</p> } {
+    {loading fallback { <p>Loading…</p> } { <main>{props.children}</main> }}
+  }}
+}
+
+component User() {
+  params = useParams()
+  user = await getUser(params.id ?? "")
+  [search, setSearch] = useSearchParams()
+  navigate = useNavigate()
+  preload = usePreloadRoute()
+  match = useMatch(`/users/${params.id}`)
+  href = useHref("/users/2")
+  path = useResolvedPath("edit")
+  { active, current, pending } = useLinkState("/users/1")
+  save = useAction(saveUser)
+  submissions = useSubmissions(saveUser)
+  source saved := 0
+
+  action next() {
+    navigate("/users/2", { replace: true })
+    setSearch({ page: 2 })
+    preload("/")
+    revalidate("user")
+  }
+  action submit() {
+    try {
+      let n = await save(emptyForm())
+      saved := n
+    } catch (e) {
+      saved := -1
+    }
+  }
+
+  <h1 class={use theme}>{user.name}</h1>
+  <p>{search.page} {match ? match.path : ""} {href} {path} {submissions.length} {saved}</p>
+  <p>{active ? "active" : ""} {current ? "current" : ""} {pending ? "pending" : ""}</p>
+  <button onClick={next}>Next</button>
+  <button onClick={submit}>Save</button>
+}
+
+Router = createRouter({
+  routes: [{ path: "/", component: Layout, children: [{ path: ["/users/:id", "/u/:id"], component: User }] }],
+  history: browserHistory(),
+  preloadLinks: [intentPreload(), tapPreload(), viewportPreload(), eagerPreload()],
+})
+Hash = createRouter({ routes: [{ path: "/", component: Layout }], history: hashHistory() })
+Memory = createRouter({ routes: [{ path: "/", component: Layout }], history: memoryHistory("/") })
+
+export default component App() {
+  {errored fallback(e) { <p>{e.message}</p> } {
+    <Router />
+    <Hash />
+    <Memory />
+  }}
+}

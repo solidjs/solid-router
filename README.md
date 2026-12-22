@@ -1062,6 +1062,37 @@ Router.match("/users/2/settings?tab=x");
 // ]
 ```
 
+### ReactiveScript
+
+The package ships declarations for [ReactiveScript](https://reactivescript.dev/) 0.5 and later, so an `.rx` module imports `createRouter` and the hooks directly. Routes, links and config are as above:
+
+```tsx
+import { createRouter, useParams } from "@solidjs/router"
+import { getUser } from "./data"
+
+component Layout(props) {
+  <nav><a href="/">Home</a></nav>
+  {loading fallback { <p>Loading…</p> } { <main>{props.children}</main> }}
+}
+component User() {
+  params = useParams()
+  user = await getUser(params.id ?? "")
+  <h1>{user.name}</h1>
+}
+
+Router = createRouter({
+  routes: [{ path: "/", component: Layout, children: [{ path: "/users/:id", component: User }] }],
+})
+
+export default component App() {
+  {errored fallback(e) { <p>{e.message}</p> } { <Router /> }}
+}
+```
+
+- Hooks that return an accessor in JavaScript are plain values in `.rx`: `routing = useIsRouting()`, then `{routing}`. Where a hook takes an accessor, pass the value: ``useMatch(`/users/${params.id}`)``.
+- Make `query`, `liveQuery` and `formAction` values in a `.ts` module, and declare them in a `.d.rx` beside it: `export pure fn getUser(id: string): Promise<User>`.
+- `defineRoute`, `int` and `pendingLinks` are not available in `.rx`.
+
 ## Server Integration
 
 Framework handler wiring lives in `@solidjs/router/server`. The integration accepts the router instance directly — its routes, base, and preload are the single source of truth:
