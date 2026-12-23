@@ -1,0 +1,54 @@
+// What a ReactiveScript (.rx) module sees when it imports "@solidjs/router".
+// The build copies this file to dist, beside the entry the import resolves to.
+//
+// An import this file does not declare is NOT_EXPORTED in .rx. test/rx.spec.ts
+// checks it against the package's exports, and lists what is left out and why.
+
+export type Params = Record<string, string | undefined>
+export type SearchParams = Record<string, string | string[] | undefined>
+export type SetSearchParams = Record<string, string | string[] | number | number[] | boolean | boolean[] | null | undefined>
+export type Location = { pathname: string; search: string; hash: string; query: SearchParams; state: unknown; key: string }
+export type NavigateOptions = { resolve?: boolean; replace?: boolean; scroll?: boolean; state?: unknown }
+export type MatchFilter = readonly string[] | RegExp | ((s: string) => boolean)
+export type MatchFilters = Record<string, MatchFilter>
+export type PathMatch = { params: Params; path: string }
+export type RouteMatch = { params: Params; path: string; route: unknown }
+export type LinkPreload = unknown
+export type RouterHistory = unknown
+export type Submission = { input: unknown; result?: unknown; error: unknown; url: string; clear: () => void; retry: () => Promise<unknown> }
+export type BeforeLeaveEventArgs = { from: Location; to: string | number; defaultPrevented: boolean; preventDefault: () => void; retry: (force?: boolean) => void }
+
+// A child route renders inside its parent's `component`, as `props.children`:
+// a layout's `loading`, `errored` and `provide` count for the routes in it.
+export type RouteDefinition = { path?: string | string[]; component?: Component; children?: RouteDefinition[] inside component; matchFilters?: MatchFilters; preload?: (args: any) => unknown; info?: Record<string, unknown> }
+export type RouterConfig = { routes: RouteDefinition[]; base?: string; history?: RouterHistory; preload?: (args: any) => unknown; preloadLinks?: LinkPreload | LinkPreload[]; explicitLinks?: boolean; scrollRestoration?: boolean; singleFlight?: boolean; actionBase?: string; transformUrl?: (url: string) => string }
+
+export pure fn createRouter(config: RouterConfig): Component<{ url?: string }>
+export pure fn browserHistory(): RouterHistory
+export pure fn hashHistory(): RouterHistory
+export pure fn memoryHistory(initial: string): RouterHistory
+export pure fn eagerPreload(options: { all?: boolean; data?: boolean }): LinkPreload
+export pure fn intentPreload(options: { delay?: number; data?: boolean }): LinkPreload
+export pure fn tapPreload(options: { data?: boolean }): LinkPreload
+export pure fn viewportPreload(options: { all?: boolean; data?: boolean; delay?: number; rootMargin?: string }): LinkPreload
+
+// Hooks: called once, in a component under the router.
+export pure fn useParams(): Params instantiates
+export pure fn useLocation(): Location instantiates
+export pure fn useSearchParams(): [SearchParams, (params: SetSearchParams, options?: NavigateOptions) => void] instantiates
+export pure fn useNavigate(): (to: string | number, options?: NavigateOptions) => void instantiates
+export pure fn useMatch(ref path: string, filters: MatchFilters): ref PathMatch | undefined
+export pure fn useRouteMatches(): ref RouteMatch[]
+export pure fn useIsRouting(): ref boolean
+export pure fn useHref(ref to: string): ref string
+export pure fn useResolvedPath(ref path: string): ref string | undefined
+export pure fn useLinkState(ref href: string, options: { end?: boolean }): { active: ref boolean; current: ref boolean; pending: ref boolean }
+export pure fn useInRouter(): boolean instantiates
+export pure fn useBeforeLeave(listener: (e: BeforeLeaveEventArgs) => void): void instantiates
+export pure fn usePreloadRoute(): (url: string, options?: { preloadData?: boolean }) => void instantiates
+
+// Data: `query`, `liveQuery` and `formAction` values are made in a JS module,
+// which declares them for .rx in its own .d.rx.
+export pure fn useAction(action: (...args: any[]) => Promise<any>): (...args: any[]) => Promise<any> instantiates
+export pure fn useSubmissions(action: (...args: any[]) => Promise<any>): Submission[] instantiates
+export fn revalidate(key: string | string[], force: boolean)
