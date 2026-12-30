@@ -389,6 +389,16 @@ describe("createBranch should", () => {
 });
 
 describe("createBranches should", () => {
+  test("match a not-found route inside a pathless layout across empty segments", () => {
+    const branches = createBranches({
+      component: () => null,
+      children: [{ path: "/foo/bar" }, { path: "*404" }]
+    });
+    const matched = branches.map(b => b.matcher("/foo//bar")).filter(Boolean);
+    expect(matched).toHaveLength(1);
+    expect(matched[0]![1].params).toEqual({ "404": "foo//bar" });
+  });
+
   test(`produce depth-first enumeration of route definitions`, () => {
     const branches = createBranches({
       path: "root",

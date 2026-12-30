@@ -171,7 +171,9 @@ export function createMatcher<S extends string>(
     // segments so `/foo//bar` doesn't silently match `/foo/bar` (#567)
     if (locSegments[0] === "") locSegments.shift();
     if (locSegments.length && locSegments[locSegments.length - 1] === "") locSegments.pop();
-    if (locSegments.includes("")) return null;
+    // - except for a pattern that is only a splat (`*404`), the route for everything
+    // else, and the pathless layouts around it
+    if ((len || (splat === undefined && !partial)) && locSegments.includes("")) return null;
     const lenDiff = locSegments.length - len;
     if (lenDiff < 0 || (lenDiff > 0 && splat === undefined && !partial)) {
       return null;
