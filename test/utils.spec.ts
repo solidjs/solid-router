@@ -248,6 +248,12 @@ describe("createMatcher should", () => {
     expect(matcher("/files/a//b")).toBe(null);
   });
 
+  test("match a top-level splat across empty segments", () => {
+    const matcher = createMatcher("/*404");
+    expect(matcher("/foo//bar")?.params).toEqual({ "404": "foo//bar" });
+    expect(matcher("//foo")?.params).toEqual({ "404": "/foo" });
+  });
+
   test("return params collection when location matches parameterized path", () => {
     const expected = { path: "/foo/abc-123", params: { id: "abc-123" } };
     const matcher = createMatcher("/foo/:id");
