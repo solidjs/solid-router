@@ -10,7 +10,7 @@
 import { createRouter, defineRoute } from "../../src/index.js";
 import { defineFileRoute, fileRoutes } from "../../src/fs.js";
 import type { FileRouteEagerRef, FileRouteLazyRef } from "../../src/fs.js";
-import type { RouteDefinition } from "../../src/types.js";
+import type { RouteDefinition, RouteProps } from "../../src/types.js";
 
 type Page = { default: () => null };
 
@@ -18,6 +18,9 @@ const postRoute = defineFileRoute("/users/:id", {
   preload: ({ params }) => params.id,
   info: { section: "users" }
 });
+
+// the config still types `data` from what its `preload` returns
+const _data = (props: RouteProps<typeof postRoute>): string => props.data;
 
 // The nested `pageRoutes` view exactly as the plugin's `types` option
 // declares it: absent refs and children are present-but-`undefined` keys.

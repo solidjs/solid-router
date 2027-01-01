@@ -249,7 +249,7 @@ export interface TypedRouteConfig<S extends string = string> {
 }
 
 type RouteDataOf<Path> = Path extends TypedRouteConfig & {
-  preload?: RoutePreloadFunc<infer T>;
+  preload?: RoutePreloadFunc<infer T> | undefined;
 }
   ? T
   : unknown;
